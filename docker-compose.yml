@@ -24,6 +24,7 @@ services:
     # (HABBLAUD_BIND=0.0.0.0 no .env libera a rede local; veja o README).
     ports:
       - "${HABBLAUD_BIND:-127.0.0.1}:${HABBLAUD_PORT:-4747}:4747"
+      - "100.123.247.85:${HABBLAUD_PORT:-4747}:4747"
       # A porta do acesso pelo celular (com login) só é publicada depois do npm run remote:setup: quem a junta é o
       # docker-compose.override.yml que o docker:up gera.
     volumes:
