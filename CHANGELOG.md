@@ -10,6 +10,18 @@ do meio (0.**3**.0).
 
 ## [Não lançado]
 
+### Adicionado
+
+- **Cursor no escritório.** Sessões locais recentes aparecem automaticamente a partir dos transcripts JSONL, com sala,
+  atividade, estado e subagentes. Conversas locais do editor podem aparecer junto com as da CLI até a fase 2. O Docker
+  monta somente os transcripts e metadados correspondentes em modo somente leitura. Os agentes do Cursor ficam locais.
+
+- **Chat do dev-maestro no Habblaud.** Uma gaveta lateral (redimensionável, com a largura salva) mostra as conversas dos
+  agentes do Hub: sessões, histórico, envio de mensagens, anexos, planos com **Aprovar e executar**/**Ajustar** e o
+  estado ocupado. O Hub continua sendo a única fonte do chat; nada é montado a partir dos transcripts. Funciona também
+  pelo Tailscale, sem liberar o terminal ou outras ações remotas. No Docker, o Habblaud entra na rede compartilhada
+  `maestro-shared` e fala com o Hub pelo nome do serviço; fora do Docker, defina `MAESTRO_HUB_URL`.
+
 ## [1.0.7] - 2026-12-07
 
 ### Corrigido

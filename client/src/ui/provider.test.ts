@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { composerMode } from './composer-model';
 import type { AgentInfo, OfficeSnapshot } from '../../../shared/types';
 import {
   accountChipLabel,
@@ -8,6 +9,8 @@ import {
   emptyOfficeHint,
   fallbackShort,
   hasCodexPermission,
+  hasOfficeTerminal,
+  PROVIDER_NAME,
   isCodex,
   looksLikeCodexId,
   providerOf,
@@ -117,4 +120,16 @@ describe('ferramenta (Claude Code ou Codex)', () => {
     expect(codexApprovalLabel('outra')).toBe('outra');
     expect(codexApprovalLabel(undefined)).toBe('—');
   });
+});
+
+it('shows the local Cursor provider without a terminal, composer or approval', () => {
+  const cursor = { provider: 'cursor', kind: 'main', status: 'working', canMessage: true } as AgentInfo;
+  expect(PROVIDER_NAME[providerOf(cursor)]).toBe('Cursor');
+  expect(accountProvider(undefined, 'cursor', 'cursor')).toBe('cursor');
+  expect(showsProviderTag('cursor')).toBe(true);
+  expect(showsProviderTag('cursor', 'Cursor')).toBe(false);
+  expect(hasOfficeTerminal(cursor)).toBe(false);
+  expect(hasOfficeTerminal({ provider: 'claude' })).toBe(true);
+  expect(composerMode(cursor, { enabled: true, local: true, replaying: false })).toMatchObject({ kind: 'off' });
+  expect(hasCodexPermission({ agents: [cursor] })).toBe(false);
 });

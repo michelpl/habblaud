@@ -613,6 +613,23 @@ em `shared/world/city.ts` (fonte da verdade; o servidor do mundo guarda a cópia
   200 ms) e `close`; no modo demonstração, `FakeWorldStream` (20 prédios com o meu no lote (3,1), 5 pessoas andando
   nas calçadas e uma sentada num banco da praça, minimapa, `afk` depois de 60 s; `?perf=N` enche N lotes).
 
+## Chat do dev-maestro
+
+A gaveta **dev-maestro** da barra superior é um cliente do chat do Hub de agentes do dev-maestro: lista agentes e
+sessões, lê o histórico, envia mensagens, sobe anexos, mostra o estado ocupado e os cartões de plano (**Aprovar e
+executar** / **Ajustar**). Tudo passa por `/api/maestro/*`, um proxy de mesma origem que repassa ao Hub. O Hub é a
+única fonte de verdade de ordem, par, mensagens retidas, planos e anexos: o Habblaud não monta histórico a partir de
+transcripts.
+
+A lista fechada de rotas do proxy coincide com o chat do painel do dev-maestro (`/api/v1/agents`,
+`/api/v1/panel-chat/*`, `/api/v1/panel/events`, `/api/v1/tasks/{id}`); o resto responde 404. O SSE é repassado sem
+buffer, e o proxy não abre portas novas.
+
+No Docker o Habblaud usa a rede compartilhada `maestro-shared` e fala com `http://devmaestro-hub-api:8080`. Fora do
+Docker o chat fica desligado até definir `MAESTRO_HUB_URL` (por exemplo `http://127.0.0.1:8080`). `HABBLAUD_MAESTRO=0`
+desliga o proxy. Pelo Tailscale o chat funciona (a rota é liberada por escopo), sem ligar o terminal nem as outras
+ações remotas.
+
 ## Variáveis de ambiente
 
 | Variável | Padrão | Uso |
@@ -621,6 +638,8 @@ em `shared/world/city.ts` (fonte da verdade; o servidor do mundo guarda a cópia
 | `HABBLAUD_HOST` | `127.0.0.1` | interface (o Docker usa `0.0.0.0`); fora do loopback, o terminal (e as permissões e mensagens) fica desligado |
 | `HABBLAUD_BIND` | — (Compose: `127.0.0.1`) | só Docker: interface do host onde a porta é publicada, repassada ao container; só loopback liga o terminal |
 | `HABBLAUD_TERMINAL` | — | `0` desliga o terminal, as permissões e as mensagens pelo escritório (não liga com a porta exposta) |
+| `HABBLAUD_MAESTRO` | ligado (Docker) | `0`, `false`, `off` ou `no` desligam o proxy do chat do dev-maestro em `/api/maestro/*` |
+| `MAESTRO_HUB_URL` | Docker: `http://devmaestro-hub-api:8080`; fora: desligado | origem do Hub do dev-maestro (só `http://` ou `https://`, sem caminho); o proxy repassa o chat por ela |
 | `HABBLAUD_CODEX` | ligado | `0` desliga a fonte do Codex |
 | `HABBLAUD_CODEX_DIRS` | — | pastas do Codex separadas por vírgula; substitui a detecção (`CODEX_HOME` e `~/.codex*`) |
 | `HABBLAUD_GROK` | ligado | `0` desliga a fonte do Grok Build |

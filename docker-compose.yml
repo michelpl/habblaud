@@ -10,6 +10,7 @@
 #     history.jsonl, logs e os bancos SQLite ficam no host); a pasta sem sessions/ fica de fora;
 #   - com alguma conta do Codex, SÓ o arquivo ~/.habblaud/codex-hook.key (a chave local do hook do Codex, criada se
 #     faltar) em /keys/codex-hook.key, somente leitura;
+#   - do Cursor, só as raízes de transcripts ou seus espelhos filtrados e os meta.json correspondentes;
 #   - HABBLAUD_CLAUDE_DIRS, HABBLAUD_CODEX_DIRS, HABBLAUD_CODEX_HOOK_KEY, HABBLAUD_ACCOUNTS e HABBLAUD_USAGE_DIR.
 # O Compose mescla o override automaticamente em qualquer `docker compose ...` rodado nesta pasta.
 name: habblaud
@@ -45,6 +46,8 @@ services:
       # 0 desliga as sessões do Codex no escritório. Vale também só no .env: o docker:up lê o mesmo valor (o do
       # ambiente vence, como aqui) e aí não monta nada do Codex.
       HABBLAUD_CODEX: ${HABBLAUD_CODEX:-}
+      # 0 desliga a observação local e omite as montagens do Cursor ao rodar docker:up.
+      HABBLAUD_CURSOR: ${HABBLAUD_CURSOR:-}
       # 1 liga o Novo agente pelo escritório (no Docker, quem começa a sessão é o auxiliar do host, npm run
       # codex:bridge; o terminal interativo em si não roda no container).
       HABBLAUD_PTY: ${HABBLAUD_PTY:-}
@@ -54,6 +57,11 @@ services:
       HABBLAUD_REMOTE_ALLOW: ${HABBLAUD_REMOTE_ALLOW:-}
       HABBLAUD_REMOTE_INSECURE_HTTP: ${HABBLAUD_REMOTE_INSECURE_HTTP:-}
       HABBLAUD_REMOTE_TRUST_PROXY: ${HABBLAUD_REMOTE_TRUST_PROXY:-}
+      # Chat do dev-maestro (/api/maestro/*): o servidor Node repassa para o Hub pelo nome do serviço na rede
+      # compartilhada `maestro-shared` (criada uma vez no host com `docker network create maestro-shared`). Vazio
+      # desliga o proxy; o padrão do container já aponta para o serviço do Hub.
+      HABBLAUD_MAESTRO: ${HABBLAUD_MAESTRO:-}
+      MAESTRO_HUB_URL: ${MAESTRO_HUB_URL:-http://devmaestro-hub-api:8080}
       # Habblaud World (ligado por padrão: server.habblaud.com; nada sai antes de criar a conta). HABBLAUD_WORLD=0 desliga tudo.
       HABBLAUD_WORLD: ${HABBLAUD_WORLD:-}
       HABBLAUD_WORLD_URL: ${HABBLAUD_WORLD_URL:-}
@@ -63,6 +71,10 @@ services:
     # host-gateway o aponta para o host. Inofensivo sem o World.
     extra_hosts:
       - "host.docker.internal:host-gateway"
+    # Rede interna compartilhada com o Hub do dev-maestro (não publica porta nenhuma do Hub no host).
+    networks:
+      - default
+      - maestro-shared
     # Endurecimento: sistema de arquivos só leitura (exceto /data e /tmp), sem capabilities extras.
     read_only: true
     # /tmp em memória, com teto: sem `size` o Docker deixa usar metade da RAM do host.
@@ -74,6 +86,12 @@ services:
       - no-new-privileges:true
     # Processo init mínimo: repassa sinais e recolhe processos órfãos.
     init: true
+
+networks:
+  # Criada no host: `docker network create maestro-shared`. O Hub (hub/deploy/compose.yaml) entra na mesma rede.
+  maestro-shared:
+    external: true
+    name: maestro-shared
 
 volumes:
   habblaud-data:

@@ -1,6 +1,6 @@
 // Funções puras de scripts/docker-up.ts (importar o módulo não sobe nada).
-import { mkdirSync, readFileSync, realpathSync, writeFileSync } from 'node:fs';
-import { join, posix } from 'node:path';
+import { appendFileSync, existsSync, mkdirSync, readFileSync, realpathSync, symlinkSync, unlinkSync, writeFileSync } from 'node:fs';
+import { dirname, join, posix } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import type { DetectedAccount } from '../accounts/detect';
 import { legacyEnvWarning } from '../legacy';
@@ -10,6 +10,7 @@ import {
   CODEX_MOUNTED_SUBDIRS,
   codexAccountsPayload,
   codexDisabled,
+  cursorDisabled,
   copyVolumeArgs,
   type DockerState,
   envFileKeys,
@@ -27,6 +28,8 @@ import {
   yamlString,
 } from '../../scripts/docker-up';
 import { tempDir } from './fixtures';
+import { CursorStager, planCursorMounts } from '../../scripts/docker-up-cursor';
+import { mountedRoots } from '../sources/cursor/files';
 
 const ROOT = join(import.meta.dirname, '..', '..');
 
@@ -410,5 +413,87 @@ describe('docker-up: chave local do hook do Codex', () => {
     expect(keyNeedsGroup('darwin', 501, false)).toBe(false);
     expect(keyNeedsGroup('win32', undefined, false)).toBe(false);
     expect(keyNeedsGroup('linux', undefined, false)).toBe(false);
+  });
+});
+
+describe('Cursor Docker inputs', () => {
+  it('mounts only safe roots, filtered staging and unambiguous exact metadata', () => {
+    const { dir, cleanup } = tempDir();
+    try {
+      const home = join(dir, '.cursor');
+      const stage = join(dir, 'stage');
+      const sessionA = '11111111-1111-4111-8111-111111111111';
+      const sessionB = '22222222-2222-4222-8222-222222222222';
+      const child = '33333333-3333-4333-8333-333333333333';
+      const root = (project: string) => join(home, 'projects', project, 'agent-transcripts');
+      const file = (project: string, id: string) => join(root(project), id, id + '.jsonl');
+      const write = (path: string, text: string) => {
+        mkdirSync(dirname(path), { recursive: true });
+        writeFileSync(path, text);
+      };
+      const prompt = '{"role":"user","message":{"content":[{"type":"text","text":"fixture"}]}}\n';
+      write(file('mixed-local', sessionA), prompt);
+      write(file('mixed-local', sessionB), prompt);
+      write(file('unsafe', sessionA), prompt);
+      write(join(root('unsafe'), sessionA, 'store.db'), 'fixture DB');
+      write(join(root('unsafe'), 'auth.json'), 'fixture auth');
+      write(join(root('unsafe'), 'cli-config.json'), 'fixture config');
+      write(join(home, 'credentials.json'), 'fixture credentials');
+      write(join(home, 'chats', 'one', sessionB, 'meta.json'), '{"cwd":"/project"}');
+      write(join(home, 'chats', 'one', sessionA, 'meta.json'), '{"cwd":"/ambiguous"}');
+      write(join(home, 'chats', 'two', sessionA, 'meta.json'), '{"cwd":"/conflict"}');
+      write(file('cloud-agents', sessionA), prompt);
+      mkdirSync(dirname(root('symlink')), { recursive: true });
+      symlinkSync(root('mixed-local'), root('symlink'));
+      const escape = join(root('mixed-local'), 'external.jsonl');
+      symlinkSync(join(home, 'credentials.json'), escape);
+
+      // The unexpected symlink makes even an otherwise transcript-only root require staging.
+      const withEscape = planCursorMounts(home, stage);
+      expect(withEscape.staged.map(({ root: entry }) => entry.project).sort()).toEqual(['mixed-local', 'unsafe']);
+      unlinkSync(escape);
+      const planned = planCursorMounts(home, stage);
+      expect(planned.roots.sort()).toEqual(['/cursor/projects/mixed-local/agent-transcripts', '/cursor/projects/unsafe/agent-transcripts']);
+      expect(planned.binds).toEqual(expect.arrayContaining([
+        { source: root('mixed-local'), target: '/cursor/projects/mixed-local/agent-transcripts' },
+        { source: join(home, 'chats', 'one', sessionB, 'meta.json'), target: `/cursor/chats/one/${sessionB}/meta.json` },
+      ]));
+      expect(planned.binds).toHaveLength(3);
+      const override = renderOverride([], new Date(0), undefined, undefined, [], undefined, [], undefined, undefined, planned);
+      expect(override).toContain('HABBLAUD_CURSOR_ROOTS');
+      expect(override.match(/read_only: true/g)).toHaveLength(3);
+      expect(override.match(/create_host_path: false/g)).toHaveLength(3);
+      expect(override).not.toMatch(/store\.db|auth\.json|cli-config|credentials\.json|symlink|cloud-agents/);
+      expect(mountedRoots(JSON.stringify([...planned.roots, '/cursor/projects/../agent-transcripts', '/cursor/projects/cloud-workspace/agent-transcripts', '/tmp/escape'])))
+        .toHaveLength(2);
+
+      const stager = new CursorStager(planned.staged);
+      stager.poll();
+      const staged = planned.staged[0].target;
+      expect(readFileSync(join(staged, sessionA, sessionA + '.jsonl'), 'utf8')).toBe(prompt);
+      expect(existsSync(join(staged, sessionA, 'store.db'))).toBe(false);
+      expect(existsSync(join(staged, 'auth.json'))).toBe(false);
+      write(file('unsafe', sessionB), prompt);
+      const childFile = join(root('unsafe'), sessionB, 'subagents', child + '.jsonl');
+      write(childFile, prompt.slice(0, -1));
+      stager.poll();
+      expect(readFileSync(join(staged, sessionB, sessionB + '.jsonl'), 'utf8')).toBe(prompt);
+      expect(existsSync(join(staged, sessionB, 'subagents', child + '.jsonl'))).toBe(false);
+      appendFileSync(childFile, '\n');
+      stager.poll();
+      expect(readFileSync(join(staged, sessionB, 'subagents', child + '.jsonl'), 'utf8')).toBe(prompt);
+      write(file('new-project', sessionA), prompt);
+      expect(planCursorMounts(home, stage).roots).toContain('/cursor/projects/new-project/agent-transcripts');
+      expect(planCursorMounts(join(dir, 'absent'), stage)).toEqual({ roots: [], binds: [], staged: [] });
+    } finally {
+      cleanup();
+    }
+  });
+
+  it('lets the environment override the opt-out in .env and emits no Cursor binds when disabled', () => {
+    expect(cursorDisabled({}, 'HABBLAUD_CURSOR=0')).toBe(true);
+    expect(cursorDisabled({ HABBLAUD_CURSOR: '1' }, 'HABBLAUD_CURSOR=0')).toBe(false);
+    expect(cursorDisabled({ HABBLAUD_CURSOR: '0' }, 'HABBLAUD_CURSOR=1')).toBe(true);
+    expect(renderOverride([])).not.toMatch(/HABBLAUD_CURSOR_ROOTS|\/cursor\//);
   });
 });

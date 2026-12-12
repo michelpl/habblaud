@@ -20,7 +20,7 @@ export type AgentKind = 'main' | 'sub';
  * - external: agente de uma ferramenta sem suporte próprio, que entra mandando eventos para
  *   POST /api/external/events (server/sources/external/source.ts). Uma conta por ferramenta: o nome dela é o da conta.
  */
-export type Provider = 'claude' | 'codex' | 'opencode' | 'grok' | 'external';
+export type Provider = 'claude' | 'codex' | 'cursor' | 'opencode' | 'grok' | 'external';
 
 /**
  * Estado de alto nível de um agente — é o que dirige o comportamento do personagem.
@@ -233,11 +233,11 @@ export interface AgentInfo {
 }
 
 export interface RoomInfo {
-  /** Chave estável: cwd normalizado do projeto. */
+  /** Chave estável: cwd normalizado ou a chave local de um projeto Cursor sem cwd. */
   id: string;
   /** Nome exibido (basename do cwd, desambiguado se repetido). */
   name: string;
-  /** Caminho completo do projeto. */
+  /** Caminho completo do projeto, vazio quando o cwd é desconhecido. */
   path: string;
   /**
    * Ordem de chegada da sala, atribuída pelo servidor e estável enquanto a sala existir (um slot liberado só é

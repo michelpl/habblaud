@@ -24,7 +24,7 @@ import { TermActions } from './termactions';
 import { TermTabs } from './termtabs';
 import { renderMarkdown } from './markdown';
 import { roleLabel, shellWaitIn, taskProgress } from './model';
-import { providerOf } from './provider';
+import { hasOfficeTerminal, providerOf } from './provider';
 import { favorites } from './favorites';
 import { createFavStar, favoriteSessionOf, updateFavStar } from './favstar';
 import {
@@ -839,7 +839,7 @@ export class TerminalPanel implements UiComponent, TerminalControl {
   }
 
   open(agentId: string, opener: HTMLElement | null = activeElement()): void {
-    this.start(agentId, null, opener);
+    if (hasOfficeTerminal(this.ctx.agent(agentId))) this.start(agentId, null, opener);
   }
 
   openSession(session: RecentSession, opener: HTMLElement | null = activeElement()): void {

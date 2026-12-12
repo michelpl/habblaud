@@ -54,6 +54,7 @@ export interface ServerConfig {
   updateCheck: boolean;
   /** Observa as sessões do Codex (sources/codex/); HABBLAUD_CODEX=0 desliga. */
   codex: boolean;
+  cursor: boolean;
   /** Observa as sessões da CLI do Grok Build (sources/grok/); HABBLAUD_GROK=0 desliga. */
   grok: boolean;
   /** Servidor do OpenCode observado (sources/opencode/); ausente = desligada (sem HABBLAUD_OPENCODE_URL). */
@@ -74,8 +75,17 @@ export interface ServerConfig {
   remote?: RemoteConfig;
   /** Por que o acesso remoto ficou desligado quando as variáveis estão incompletas. */
   remoteWarning?: string;
+  /** Chat do dev-maestro (/api/maestro/*, server/maestro/); ausente = desligado. */
+  maestro?: MaestroConfig;
+  /** Por que o chat do dev-maestro ficou desligado quando a configuração está incompleta. */
+  maestroWarning?: string;
   /** Habblaud World (server/world/): conta, personagem e, nas próximas fases, o prédio no mundo. */
   world: WorldConfig;
+}
+
+export interface MaestroConfig {
+  /** Base HTTP do Hub, sem barra no fim (MAESTRO_HUB_URL; no Docker, http://devmaestro-hub-api:8080). */
+  hubUrl: string;
 }
 
 export interface WorldConfig {
@@ -302,6 +312,30 @@ export function worldSocketUrl(base: string): string {
   return `${base.replace(/^http/, 'ws').replace(/\/+$/, '')}/v1/socket`;
 }
 
+/**
+ * Proxy do chat do dev-maestro: MAESTRO_HUB_URL manda; sem ela, no Docker, o nome do serviço do Hub na rede
+ * compartilhada (o docker-compose.yml o define em /api/maestro/*). Fora do Docker fica desligado — a página não é
+ * servida sozinha para o Hub.
+ */
+export function parseMaestroConfig(env: NodeJS.ProcessEnv, inDocker: boolean): { config?: MaestroConfig; warning?: string } {
+  if (env.HABBLAUD_MAESTRO?.trim() && !isTruthy(env.HABBLAUD_MAESTRO)) return {};
+  const raw = env.MAESTRO_HUB_URL?.trim() || (inDocker ? 'http://devmaestro-hub-api:8080' : '');
+  if (!raw) return {};
+  let u: URL;
+  try {
+    u = new URL(raw);
+  } catch {
+    return { warning: tr('MAESTRO_HUB_URL não é um endereço válido; o chat do dev-maestro fica desligado') };
+  }
+  if (u.protocol !== 'http:' && u.protocol !== 'https:') {
+    return { warning: tr('MAESTRO_HUB_URL precisa começar com http:// ou https://; o chat do dev-maestro fica desligado') };
+  }
+  if ((u.pathname !== '/' && u.pathname !== '') || u.search || u.hash || u.username || u.password) {
+    return { warning: tr('MAESTRO_HUB_URL deve ter só o endereço do Hub (sem caminho, usuário, senha ou parâmetros)') };
+  }
+  return { config: { hubUrl: `${u.protocol}//${u.host}` } };
+}
+
 export function loadConfig(env: NodeJS.ProcessEnv = process.env, argv: string[] = process.argv): ServerConfig {
   const home = env.HOME || homedir();
   const inDocker = detectDocker(env);
@@ -311,6 +345,7 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env, argv: string[] 
   const pkg = readPackage(rootDir);
   const remote = parseRemoteConfig(env, inDocker);
   const opencode = parseOpenCodeConfig(env);
+  const maestro = parseMaestroConfig(env, inDocker);
   return {
     port: Number.isFinite(port) && port > 0 && port < 65536 ? port : 4747,
     host,
@@ -331,6 +366,7 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env, argv: string[] 
     repo: pkg.repo,
     updateCheck: !env.HABBLAUD_UPDATE_CHECK?.trim() || isTruthy(env.HABBLAUD_UPDATE_CHECK),
     codex: !env.HABBLAUD_CODEX?.trim() || isTruthy(env.HABBLAUD_CODEX),
+    cursor: !env.HABBLAUD_CURSOR?.trim() || isTruthy(env.HABBLAUD_CURSOR),
     grok: !env.HABBLAUD_GROK?.trim() || isTruthy(env.HABBLAUD_GROK),
     opencode: opencode.config,
     opencodeWarning: opencode.warning,
@@ -339,6 +375,8 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env, argv: string[] 
     codexAppServer: codexAppServerOffReason(env, host, inDocker) === undefined,
     remote: remote.config,
     remoteWarning: remote.warning,
+    maestro: maestro.config,
+    maestroWarning: maestro.warning,
     world: parseWorldConfig(env, argv),
   };
 }

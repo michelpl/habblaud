@@ -104,13 +104,19 @@ export interface TranscriptSummary {
   lastAt?: number;
 }
 
+type MainRoom = string | { cursorProject: string };
+
+function mainRoomId(room: MainRoom): string {
+  return typeof room === 'string' ? normalizeCwd(room) : `cursor-project:${room.cursorProject}`;
+}
+
 export interface MainInput {
   id: string;
   /** Ferramenta do agente (AgentInfo.provider); ausente = 'claude'. Os subagentes herdam a do principal. */
   provider?: Provider;
   account: string;
   sessionId: string;
-  cwd: string;
+  cwd: MainRoom;
   role: string;
   startedAt: number;
   status: AgentStatus;
@@ -212,7 +218,7 @@ const byStart = (a: ShellJob, b: ShellJob) => a.startedAt - b.startedAt || a.id.
 
 export class Office {
   private agents = new Map<string, AgentRecord>();
-  private rooms = new Map<string, { path: string; createdAt: number }>();
+  private rooms = new Map<string, { path: string; localName?: string; createdAt: number }>();
   private slots = new SlotAllocator(SLOT_COOLDOWN_MS);
   private roomNames = new Map<string, string>();
   private feed: FeedItem[] = [];
@@ -305,7 +311,8 @@ export class Office {
 
   /** Pasta do projeto da sala (cwd original, sem normalizar). */
   roomPath(roomId: string): string | undefined {
-    return this.rooms.get(roomId)?.path;
+    const room = this.rooms.get(roomId);
+    return room?.localName ? undefined : room?.path;
   }
 
   roomName(roomId: string): string {
@@ -338,8 +345,8 @@ export class Office {
       this.setStatus(p.id, p.status, p.waitingFor);
       return;
     }
-    const roomId = normalizeCwd(p.cwd);
-    this.ensureRoom(roomId, now);
+    const roomId = mainRoomId(p.cwd);
+    this.ensureRoom(roomId, now, p.cwd);
     const chosen = this.roomCharacter(roomId, p.id, p.sessionId);
     // A mesma sessão retomada noutro processo (ex.: "Assumir aqui") mantém o nome, mesmo com o processo antigo
     // ainda saindo do escritório.
@@ -386,14 +393,14 @@ export class Office {
    * A sessão mudou de pasta (entrou numa worktree, por exemplo): o principal e os subagentes dele vão para a sala do
    * cwd novo, e a sala antiga some se ficou vazia.
    */
-  moveMain(id: string, cwd: string): void {
+  moveMain(id: string, cwd: MainRoom): void {
     const rec = this.agents.get(id);
     if (!rec || rec.info.kind !== 'main') return;
-    const roomId = normalizeCwd(cwd);
+    const roomId = mainRoomId(cwd);
     const from = rec.info.roomId;
     if (roomId === from) return;
     const now = this.now();
-    this.ensureRoom(roomId, now);
+    this.ensureRoom(roomId, now, cwd);
     const family = new Set([id]);
     for (let grew = true; grew; ) {
       grew = false;
@@ -434,7 +441,7 @@ export class Office {
     this.markDirty();
   }
 
-  setStatus(id: string, status: AgentStatus, waitingFor?: string): void {
+  setStatus(id: string, status: AgentStatus, waitingFor?: string, opts: { complete?: boolean } = {}): void {
     const rec = this.agents.get(id);
     if (!rec) return;
     const info = rec.info;
@@ -477,7 +484,7 @@ export class Office {
       if (info.activity?.id === rec.synthWait.id && rec.synthWait.prev) info.activity = rec.synthWait.prev;
       delete rec.synthWait;
     }
-    if (prev === 'working' && status === 'idle') {
+    if (prev === 'working' && status === 'idle' && opts.complete !== false) {
       const cur = info.activity;
       const interrupted = cur?.kind === 'wait' && cur.text === SPECIAL.interrupted().text;
       if (!this.booting && cur?.kind !== 'done' && !interrupted) {
@@ -606,7 +613,7 @@ export class Office {
     return out;
   }
 
-  closeMain(id: string): void {
+  closeMain(id: string, reason: 'ended' | 'unobserved' = 'ended'): void {
     const rec = this.agents.get(id);
     if (!rec || rec.info.status === 'offline') return;
     const now = this.now();
@@ -627,7 +634,7 @@ export class Office {
       }
       sub.removeAt = Math.min(sub.removeAt ?? Infinity, rec.removeAt);
     }
-    this.notice('leave', id, 'info', tr('🚪 {0} encerrou a sessão', [info.name]), info.roomId);
+    this.notice('leave', id, 'info', reason === 'unobserved' ? tr('🚪 {0} saiu do escritório', [info.name]) : tr('🚪 {0} encerrou a sessão', [info.name]), info.roomId);
     this.markDirty();
   }
 
@@ -675,7 +682,7 @@ export class Office {
     return true;
   }
 
-  completeSub(id: string, opts: { notify?: boolean } = {}): void {
+  completeSub(id: string, opts: { notify?: boolean; activity?: boolean } = {}): void {
     const rec = this.agents.get(id);
     if (!rec || rec.info.kind !== 'sub' || rec.info.status === 'done' || rec.info.status === 'offline') return;
     const now = this.now();
@@ -684,7 +691,7 @@ export class Office {
     info.statusSince = now;
     delete info.shells;
     rec.removeAt = now + DONE_GRACE_MS;
-    if (!this.booting && info.activity?.kind !== 'done') {
+    if (opts.activity !== false && !this.booting && info.activity?.kind !== 'done') {
       const act: Activity = { id: `${id}#done:${++this.seq}`, at: now, ...SPECIAL.turnDone(now - info.startedAt), durationMs: now - info.startedAt };
       this.addActivity(id, act, true);
       rec.synthDone = { id: act.id, at: now };
@@ -1133,18 +1140,21 @@ export class Office {
     this.recomputeRoomNames();
   }
 
-  private ensureRoom(roomId: string, now: number): void {
+  private ensureRoom(roomId: string, now: number, room: MainRoom): void {
     if (this.rooms.has(roomId)) return;
-    this.rooms.set(roomId, { path: roomId, createdAt: now });
+    this.rooms.set(roomId, typeof room === 'string'
+      ? { path: roomId, createdAt: now }
+      : { path: '', localName: tr('Cursor · {0}', [room.cursorProject]), createdAt: now });
     this.recomputeRoomNames();
     this.notice('room', roomId, 'info', tr('🏗️ Nova sala: {0}', [this.roomName(roomId)]), roomId);
   }
 
   private recomputeRoomNames(): void {
-    const paths = new Map([...this.rooms].map(([id, r]) => [id, r.path]));
+    const paths = new Map([...this.rooms].map(([id, r]) => [id, r.localName ?? r.path]));
     for (const r of this.demoSnap?.rooms ?? []) paths.set(r.id, r.path);
     this.roomNames = roomDisplayNames(paths);
     for (const [id, path] of paths) {
+      if (this.rooms.get(id)?.localName) continue;
       const alias = this.deps.roomAlias?.(path) ?? (this.deps.roomTitles ? this.sessionRoomTitle(id) : undefined);
       if (alias) this.roomNames.set(id, alias);
     }

@@ -8,11 +8,15 @@ import { shortcutHint } from './model';
 import { tr } from '../../../shared/i18n';
 
 /** Nome de cada ferramenta como aparece nos textos. */
-export const PROVIDER_NAME: Record<Provider, string> = { claude: 'Claude Code', codex: 'Codex', opencode: 'OpenCode', grok: 'Grok Build', external: tr('Agente externo') };
+export const PROVIDER_NAME: Record<Provider, string> = { claude: 'Claude Code', codex: 'Codex', cursor: 'Cursor', opencode: 'OpenCode', grok: 'Grok Build', external: tr('Agente externo') };
 
 /** Ferramenta de um agente, conta, sessão ou pedido (ausente = Claude Code). */
 export function providerOf(x: { provider?: Provider } | null | undefined): Provider {
   return x?.provider ?? 'claude';
+}
+
+export function hasOfficeTerminal(agent: { provider?: Provider } | null | undefined): boolean {
+  return providerOf(agent) !== 'cursor';
 }
 
 export function isCodex(x: { provider?: Provider } | null | undefined): boolean {
@@ -50,7 +54,7 @@ export function fallbackShort(id: string, provider: Provider = accountProvider(u
 
 /** O selo "Codex" ao lado do nome da conta (não repete quando o nome já diz "Codex"). */
 export function showsProviderTag(provider: Provider, accountName = ''): boolean {
-  return provider === 'codex' && !/codex/i.test(accountName);
+  return (provider === 'codex' || provider === 'cursor') && !accountName.toLowerCase().includes(PROVIDER_NAME[provider].toLowerCase());
 }
 
 /** Rótulo do chip da conta (dica e leitores de tela): "Conta C (dev@x.com)", "Codex · plano Team". */
@@ -67,7 +71,7 @@ export function accountChipLabel(account: Pick<AccountInfo, 'name' | 'email' | '
  * uma conta deles. A conta do OpenCode não tem atalho e fica de fora.
  */
 export function emptyOfficeHint(accounts: readonly Pick<AccountInfo, 'short' | 'provider'>[]): string {
-  const keys = shortcutHint(accounts.filter((a) => !isCodex(a) && a.provider !== 'opencode' && a.provider !== 'grok'));
+  const keys = shortcutHint(accounts.filter((a) => !isCodex(a) && a.provider !== 'opencode' && a.provider !== 'grok' && a.provider !== 'cursor'));
   const atalhos = keys ? ` (${keys})` : '';
   const grok = accounts.some((a) => a.provider === 'grok');
   const codex = accounts.some(isCodex);

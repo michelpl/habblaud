@@ -241,7 +241,7 @@ export class Sidebar implements UiComponent {
     this.wireRoomDrag(head, g.room.id);
     // Botão direito: renomear a sala (ui/roomrename.ts).
     head.addEventListener('contextmenu', (e) => {
-      if (!this.ctx.renameRoom) return;
+      if (!g.room.path || !this.ctx.renameRoom) return;
       e.preventDefault();
       const r = head.getBoundingClientRect();
       this.ctx.renameRoom(g.room.id, { x: r.left + 12, y: r.bottom + 4 });
@@ -276,7 +276,8 @@ export class Sidebar implements UiComponent {
     setText(r.count, String(present));
     setTitle(r.count, plural(present, tr('agente'), tr('agentes')));
     setText(r.path, shortPath(g.room.path));
-    setTitle(r.head, tr('{0}\nClique para ver a sala', [g.room.path]));
+    setHidden(r.path, !g.room.path);
+    setTitle(r.head, tr('{0}\nClique para ver a sala', [g.room.path || g.room.name]));
     setAttr(r.head, 'aria-label', tr('Sala {0}, {1}', [g.room.name, plural(present, tr('agente'), tr('agentes'))]));
     r.accs.sync(g.accounts.map((id) => this.ctx.account(id) ?? id));
     const selected = sel?.type === 'room' && sel.id === g.room.id;

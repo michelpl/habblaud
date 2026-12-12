@@ -119,12 +119,14 @@ export class FileTail {
   /** Começo do arquivo (até HEAD_BYTES); null = ainda não lido. */
   private head: Buffer | null = null;
   private readonly maxChunk: number;
+  private readonly openFile: (path: string) => number;
 
   constructor(
     private _path: string,
-    opts: { maxChunk?: number } = {},
+    opts: { maxChunk?: number; openFile?: (path: string) => number } = {},
   ) {
     this.maxChunk = opts.maxChunk ?? 8 * 1024 * 1024;
+    this.openFile = opts.openFile ?? ((path) => openSync(path, 'r'));
   }
 
   get path(): string {
@@ -147,7 +149,7 @@ export class FileTail {
     this.pending.reset();
     let fd: number;
     try {
-      fd = openSync(this.path, 'r');
+      fd = this.openFile(this.path);
     } catch {
       this.offset = 0;
       return 0;
@@ -221,7 +223,7 @@ export class FileTail {
   read(): TailRead {
     let fd: number;
     try {
-      fd = openSync(this.path, 'r');
+      fd = this.openFile(this.path);
     } catch (err) {
       if ((err as NodeJS.ErrnoException).code === 'ENOENT') return { lines: [], reset: false, missing: true, more: false };
       throw err;

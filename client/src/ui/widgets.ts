@@ -4,7 +4,7 @@ import type { AccountInfo, Activity, AgentInfo, AgentStatus, Provider, TaskItem 
 import { h, setAttr, setHidden, setStyleVar, setText, setTitle, setVariant } from './dom';
 import { WORDMARK } from './icons';
 import { shellDoneKind, shellLine, shellStage, statusLabel, type ShellWait } from './model';
-import { accountChipLabel, accountProvider, fallbackShort, showsProviderTag } from './provider';
+import { accountChipLabel, accountProvider, fallbackShort, PROVIDER_NAME, showsProviderTag } from './provider';
 import { tr } from '../../../shared/i18n';
 
 /**
@@ -33,7 +33,12 @@ export function createProviderTag(extra = ''): HTMLElement {
 
 /** Mostra o selo só para o Codex (e não repete quando o nome da conta já diz "Codex"). */
 export function updateProviderTag(tag: HTMLElement, provider: Provider, accountName = ''): void {
-  setHidden(tag, !showsProviderTag(provider, accountName));
+  const visible = showsProviderTag(provider, accountName);
+  setHidden(tag, !visible);
+  if (visible) {
+    setText(tag, PROVIDER_NAME[provider]);
+    setTitle(tag, provider === 'codex' ? tr('Agente do Codex (OpenAI)') : PROVIDER_NAME[provider]);
+  }
 }
 
 /** Quadradinho de status (pixel), com pulso quando precisa de você. */

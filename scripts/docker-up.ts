@@ -38,7 +38,7 @@
 // versões anteriores, o tap de statusline (npm run usage:install). Os dois gravam os números na pasta
 // montada em /usage. Sem eles, vale o cache do /usage lido das contas ao subir.
 import { spawnSync } from 'node:child_process';
-import { chmodSync, mkdirSync, readFileSync, renameSync, statSync, writeFileSync } from 'node:fs';
+import { chmodSync, mkdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { dirname, join, posix, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
@@ -50,6 +50,8 @@ import { describeStateMigration, LEGACY_NAME, legacyEnvWarning, migrateLegacySta
 import { CONTAINER_HOOK_KEY, CONTAINER_REMOTE_TLS_DIR, CONTAINER_UID, CONTAINER_USAGE_DIR, hostTimeZone, isPrivateGroup, keyNeedsGroup, planCodexMounts, planMounts, realDir, realFile, renderOverride } from './docker-up-mounts';
 import { makeClaudeRunner, MIN_CLAUDE_VERSION, readPackageVersion, run as runModInstall, updateInstalledMods, type ModUpdateResult } from './mod-install';
 import { tr } from '../shared/i18n';
+import { makeCursorStageDir, planCursorMounts, startCursorStaging, stopCursorStaging } from './docker-up-cursor';
+import { isTruthy } from '../server/config';
 import { readEnvValue } from '../server/remote/envfile';
 import { parseWorldConfig } from '../server/config';
 import { ensureServerCert, remoteTargets, remoteTlsBase, tlsPaths } from '../server/remote/tls';
@@ -148,6 +150,11 @@ export type { AccountMount, AccountPayload, BindMount } from './docker-up-mounts
 export function codexDisabled(env: NodeJS.ProcessEnv, envFile?: string): boolean {
   const v = (env.HABBLAUD_CODEX ?? envFileValue(envFile ?? '', 'HABBLAUD_CODEX'))?.trim();
   return !!v && !/^(1|true|yes|sim|on)$/i.test(v);
+}
+
+export function cursorDisabled(env: NodeJS.ProcessEnv, envFile = ''): boolean {
+  const value = (env.HABBLAUD_CURSOR ?? envFileValue(envFile, 'HABBLAUD_CURSOR'))?.trim();
+  return !!value && !isTruthy(value);
 }
 
 /**
@@ -423,7 +430,15 @@ function copyVolume(from: string, to: string): boolean {
 }
 
 /** Executa os passos de planUp. Derrubam o docker:up só o Compose e o container antigo que não sai. */
+/** Rede compartilhada com o Hub do dev-maestro (o chat em /api/maestro/* passa por ela; ver README do servidor). */
+function ensureSharedNetwork(): void {
+  if (dockerQuiet(['network', 'inspect', 'maestro-shared']).ok) return;
+  const res = dockerQuiet(['network', 'create', 'maestro-shared']);
+  if (res.ok) say(tr('Criando a rede compartilhada com o Hub do dev-maestro (maestro-shared)…'));
+}
+
 function runPlan(plan: UpPlan, port: number, build: boolean): { copyFailed: boolean } {
+  ensureSharedNetwork();
   let copyFailed = false;
   let created = false;
   for (const step of plan.steps) {
@@ -495,6 +510,7 @@ function down(port: number): void {
   checkDocker();
   say(tr('Derrubando o container…'));
   compose(['down'], port);
+  stopCursorStaging(STATE_DIR);
   say(tr('Pronto. Os nomes dos personagens continuam guardados no volume habblaud-data.'));
 }
 
@@ -571,14 +587,37 @@ async function up(opts: Options, port: number): Promise<void> {
   if (hookKeyGid !== undefined) say(tr('Chave do hook do Codex com modo 0640: o usuário do container (uid {0}) é outro e a lê pelo grupo {1}.', [CONTAINER_UID, hookKeyGid]));
   const remoteTlsDir = prepareRemoteTls();
   const remotePorts = remoteTlsDir || remoteInsecure() ? remotePortsToPublish() : [];
+  let stageDir: string | undefined;
+  let cursor: ReturnType<typeof planCursorMounts> | undefined;
+  if (!cursorDisabled(process.env, readEnvFile())) {
+    try {
+      stageDir = makeCursorStageDir(STATE_DIR);
+      cursor = planCursorMounts(join(HOME, '.cursor'), stageDir);
+    } catch {
+      warn(tr('Não foi possível preparar as montagens do Cursor.'));
+    }
+  }
+  if (stageDir && !cursor?.staged.length) {
+    rmSync(stageDir, { recursive: true, force: true });
+    stageDir = undefined;
+  }
+
   const tmp = `${OVERRIDE_FILE}.tmp`;
-  writeFileSync(tmp, renderOverride(mounts, new Date(), usageDir, hostTimeZone(), codexMounts, remoteTlsDir, remotePorts, hookKey, hookKeyGid), { mode: 0o600 });
+  writeFileSync(tmp, renderOverride(mounts, new Date(), usageDir, hostTimeZone(), codexMounts, remoteTlsDir, remotePorts, hookKey, hookKeyGid, cursor), { mode: 0o600 });
   chmodSync(tmp, 0o600);
   renameSync(tmp, OVERRIDE_FILE);
   say(tr('docker-compose.override.yml gerado.'));
 
   const plan = planUp(inspectDocker(), opts.build);
-  const { copyFailed } = runPlan(plan, port, opts.build);
+  let copyFailed: boolean;
+  try {
+    ({ copyFailed } = runPlan(plan, port, opts.build));
+  } catch (err) {
+    if (stageDir) rmSync(stageDir, { recursive: true, force: true });
+    throw err;
+  }
+  if (stageDir && cursor?.staged.length) startCursorStaging(STATE_DIR, stageDir, cursor.staged);
+  else stopCursorStaging(STATE_DIR);
 
   say(tr('Aguardando o Habblaud responder em {0}…', [publicUrl]));
   const health = await waitHealthy(baseUrl);

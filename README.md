@@ -239,7 +239,7 @@ If you use the **Grok Build** terminal (`grok`), its open sessions join the same
 same room as Claude Code or Codex when they are open in the same folder — and each session is a character with the
 **GROK** tag. Habblaud finds the folder on its own (`~/.grok`, `GROK_HOME` or `~/.grok*`) and reads the files the CLI
 already writes. There is nothing to install and no call out to xAI or Cursor. `HABBLAUD_GROK=0` turns it off. The
-editor's Agents Window, the older `cursor-agent` CLI and cloud agents are not read (see [Grok Build](#grok-build)).
+Grok Build source observes the `grok` terminal (see [Grok Build](#grok-build)).
 In Docker the `~/.grok` folder is not mounted, so use Node mode.
 
 ### 6. OpenCode in the office (optional)
@@ -249,6 +249,26 @@ If you run [OpenCode](https://opencode.ai) as a server (`opencode serve`), its s
 The `codex` in the terminal, which runs its sessions on a background server (the app-server daemon), can also be
 approved from the office **without the hooks**, through the parallel channel, with Habblaud in Node mode (see
 [Codex](#codex)).
+
+### 7. Cursor in the office (optional)
+
+Cursor sessions appear automatically when they write recent activity to local JSONL transcripts under
+`~/.cursor/projects/<project>/agent-transcripts/`. The installed CLI build and existing transcripts provided no
+reliable CLI-only marker, so editor chats that produce the same local files may appear until phase 2 (dedicated
+editor chat integration). Cloud agents and the Agents Window are outside this integration.
+
+A complete turn leaves the avatar idle. After 90 seconds without a meaningful record, a quiet working turn goes
+idle. The avatar leaves after 30 minutes without activity, or shortly after its transcript disappears. Closing the
+CLI and leaving it waiting for another prompt can look identical on disk. A fresh CLI may stay invisible until it
+writes its first qualifying record. On startup, a recent modification time can make a touched or restored
+timestamp-free transcript appear recent.
+
+A unique matching chat metadata file gives Cursor the usual project room. Otherwise, it uses a room grouped by
+the transcript project directory. Run `npm run docker:up` to add mounts after using Cursor in a new project or to
+refresh optional metadata mounts. New sessions and subagents in already mounted projects are automatic. Cursor
+binds are read-only and limited to transcript roots (or their filtered copies) and individual `meta.json` files.
+After a host restart, rerun `docker:up` to restart the mirror for filtered roots.
+Set `HABBLAUD_CURSOR=0` to disable observation and omit these mounts on the next `docker:up`.
 
 ### Open on your phone (optional)
 
@@ -761,10 +781,6 @@ room, with the **GROK** tag, what it is doing right now, and the session's token
   per US dollar) and only when the file says the cost is complete.
 - Subagents (`session_kind` `subagent` or `subagent_fork`) stand with the main session when that session is open too.
   A fork or a worktree stays a main agent in its own folder.
-- The editor's Agents Window, the older `cursor-agent` CLI and cloud agents are not read. The editor stores chats in
-  the same database as its credentials. `cursor-agent` stores an opaque database per conversation. Cloud agents run on
-  another machine: a hook there does not reach the Habblaud on yours. Other tools can still send events to
-  `POST /api/external/events`.
 - There is no message box and no plan-usage card (the CLI does not store the 5-hour and weekly windows). Tokens and
   cost are on the agent. `HABBLAUD_GROK=0` turns the source off. `HABBLAUD_GROK_DIRS` lists folders instead of the
   automatic detection.
@@ -926,6 +942,7 @@ Everything works without configuring anything. If you need to adjust something, 
 | `HABBLAUD_MENSAGENS` | on (with the terminal) | `0` turns off only messages from the office (the box in the terminal and in the agent's details). |
 | `HABBLAUD_CODEX` | on | `0` turns off Codex in the office. |
 | `HABBLAUD_CODEX_DIRS` | automatic detection | Codex folders, comma-separated (instead of `~/.codex*` and `CODEX_HOME`). |
+| `HABBLAUD_CURSOR` | on | `0` turns off local Cursor sessions and omits their mounts. |
 | `HABBLAUD_GROK` | on | `0` turns off Grok Build in the office. |
 | `HABBLAUD_GROK_DIRS` | automatic detection | Grok Build folders, comma-separated (instead of `~/.grok*` and `GROK_HOME`). |
 | `HABBLAUD_CODEX_BIN` | `codex` from PATH (on Windows, `codex.exe`) | The Codex binary that delivers the messages (`codex queue`), in Node mode or in `npm run codex:bridge`, and that the parallel channel uses to join the daemon. |
@@ -1092,7 +1109,7 @@ The "Habblaud" name next to the icon and the link preview image stay the project
   stats come from there too.
 - **Subagents:** the transcripts in `<sessão>/subagents/` (including those from workflows) become characters linked to the
   agent that called them.
-- **Grok Build:** open `grok` sessions come from `~/.grok` (`active_sessions.json` and the tail of `updates.jsonl`), the same way, with no network call. The editor, `cursor-agent` and cloud agents are not read.
+- **Grok Build:** open `grok` sessions come from `~/.grok` (`active_sessions.json` and the tail of `updates.jsonl`), the same way, with no network call. Cursor sessions use a separate local transcript source.
 - **GitHub:** PRs, pushes, CI and releases come from the same transcript lines (the command and its output, or the
   `gitOperation` that Claude Code itself records); nothing is queried on GitHub.
 - **The drawing:** the browser receives the state over SSE and draws everything on a canvas — characters, furniture, floors and walls

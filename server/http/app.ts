@@ -120,6 +120,11 @@ export interface ApiDeps {
    * receber avisos é o que a página remota já faz pelo SSE, então não há recurso novo em HABBLAUD_REMOTE_ALLOW.
    */
   push?: (req: IncomingMessage, res: ServerResponse, url: URL, allowed: boolean) => boolean;
+  /**
+   * Proxy do chat do dev-maestro (/api/maestro/*, server/maestro/proxy.ts). Não depende do Host loopback: o chat
+   * pode ser usado pelo nome do Tailscale, e a autorização das rotas do Hub é a lista fechada do próprio proxy.
+   */
+  maestro?: (req: IncomingMessage, res: ServerResponse, url: URL) => boolean;
 }
 
 /** GET /api/agents/:id/terminal (ids nunca contêm '/'). */
@@ -361,6 +366,7 @@ export function createApiHandler(deps: ApiDeps): (req: IncomingMessage, res: Ser
     const method = req.method ?? 'GET';
     const isRead = method === 'GET' || method === 'HEAD';
 
+    if (deps.maestro && (path === '/api/maestro' || path.startsWith('/api/maestro/')) && deps.maestro(req, res, url)) return true;
     if (isRemote(req) && isLocalOnlyPath(path)) {
       req.resume();
       sendJson(res, 403, { error: tr('rota só do próprio computador (hooks, plugins e o auxiliar do host)') });

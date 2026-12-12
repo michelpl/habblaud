@@ -46,7 +46,7 @@ import { canDismiss } from './dismiss';
 import { PermissionCard } from './permission';
 import { ReplyCard } from './reply';
 import { canRenameRoom } from './roomrename';
-import { accountChipLabel, accountProvider, CODEX_LIVE_HINT, codexApprovalLabel, providerOf } from './provider';
+import { accountChipLabel, accountProvider, CODEX_LIVE_HINT, codexApprovalLabel, hasOfficeTerminal, providerOf } from './provider';
 import { ptyControllable } from './ptyapi';
 import { favorites } from './favorites';
 import { createFavStar, favoriteSessionOf, updateFavStar } from './favstar';
@@ -512,6 +512,7 @@ class AgentView {
 
   /** Abre (ou fecha) o terminal deste agente; desligado sem acesso local ou depois que ele saiu. */
   toggleTerminal(): void {
+    if (!hasOfficeTerminal(this.last)) return;
     if (!this.id) return;
     if (this.termBtn.getAttribute('aria-disabled') === 'true') {
       // No celular não há hover para ler a dica: o toque mostra o motivo embaixo do botão.
@@ -569,7 +570,7 @@ class AgentView {
     setText(this.accEmail, accSub);
     setHidden(this.accEmail, !accSub);
     setText(this.roomName, room?.name ?? a.roomId);
-    setTitle(this.roomBtn, room ? tr('{0}\nClique para ver a sala', [room.path]) : '');
+    setTitle(this.roomBtn, room ? tr('{0}\nClique para ver a sala', [room.path || room.name]) : '');
     setHidden(this.gone, !!live);
     this.el.classList.toggle('is-gone', !live);
 
@@ -591,7 +592,7 @@ class AgentView {
 
     // Alerta.
     const waiting = a.status === 'waiting' && !!live;
-    this.perm.render(live);
+    this.perm.render(provider === 'cursor' ? undefined : live);
     setHidden(this.alert, !waiting || this.perm.visible);
     if (waiting) {
       const accName = account?.name ?? a.account;
@@ -600,7 +601,7 @@ class AgentView {
       setText(this.alertText, tr('Vá {0} em {1} para responder{2}', [where, room?.name ?? tr('seu projeto'), a.waitingFor ? `: ${a.waitingFor}` : '.']));
     }
     // Perguntas do AskUserQuestion (só leitura): o Codex não pergunta pelo escritório.
-    const asking = waiting && !codex && a.activity?.kind === 'ask' ? a.activity : undefined;
+    const asking = waiting && !codex && provider !== 'cursor' && a.activity?.kind === 'ask' ? a.activity : undefined;
     this.renderQuestions(asking);
     // Sem o pedido no escritório: dá para responder por aqui com o plugin (só com a trava local, como o cartão). O Codex
     // não responde perguntas pelo escritório.
@@ -732,6 +733,8 @@ class AgentView {
   }
 
   private renderTerminalButton(live: boolean, provider = providerOf(this.last)): void {
+    setHidden(this.termBtn, !hasOfficeTerminal(this.last));
+    if (!hasOfficeTerminal(this.last)) return;
     const router = this.ctx.terminals;
     const available = (router ? router.available : !!this.ctx.store.snapshot?.meta.terminal) && access().terminal;
     const open = (router ? router.openAgentId : this.terminal.agentId) === this.id;

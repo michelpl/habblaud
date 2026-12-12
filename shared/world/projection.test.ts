@@ -449,3 +449,18 @@ describe('projeção: limites', () => {
     expect(r.bytes).toBeLessThan(2600);
   });
 });
+
+it('omits Cursor floors, avatars and usage, including Cursor agents sharing a room', () => {
+  const shared = room('/shared');
+  const local = room('cursor-project:separate');
+  const claude = agent('claude', shared.id);
+  const cursorStats = { ...claude.stats, tokensIn: 100_000_000, tokensOut: 100_000_000 };
+  const localAgent = agent('local-cursor', local.id, { provider: 'cursor', stats: cursorStats });
+  const sharedAgent = agent('shared-cursor', shared.id, { provider: 'cursor', stats: cursorStats });
+  const ids = new FakeIds();
+  expect(project(input([shared, local], [claude, localAgent, sharedAgent]), ids, NOW))
+    .toEqual(project(input([shared], [claude]), new FakeIds(), NOW));
+  expect(ids.calls).not.toContain(local.id);
+  expect(ids.calls).not.toContain(sharedAgent.id);
+  expect(project(input([local], [localAgent]), new FakeIds(), NOW).floors).toEqual([]);
+});

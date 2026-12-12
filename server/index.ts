@@ -16,6 +16,7 @@ import { createBrandHandler } from './http/brand';
 import { createStaticHandler } from './http/static';
 import { TerminalStreams } from './http/terminal';
 import { createTimelineHandler } from './http/timeline';
+import { createMaestroProxy, maestroOffReason } from './maestro/proxy';
 import { TIMELINE_DIR, TimelineRecorder } from './history/timeline';
 import { DayStatsService } from './history/daystats';
 import { describeStateMigration, legacyEnvWarning, migrateLegacyStateDir } from './legacy';
@@ -44,6 +45,8 @@ import { ClaudeWatcher } from './sources/watcher';
 import { discoverCodexDirs } from './sources/codex/accounts';
 import { CodexHistory } from './sources/codex/history';
 import { CodexSource } from './sources/codex/source';
+import { CursorSource } from './sources/cursor/source';
+import { mountedRoots } from './sources/cursor/files';
 import { discoverGrokDirs } from './sources/grok/accounts';
 import { GrokSource } from './sources/grok/source';
 import { OpenCodeSource } from './sources/opencode/source';
@@ -159,6 +162,12 @@ const codex = codexDirs.length
   ? new CodexSource({ accounts, office, dirs: codexDirs, env: process.env, home: config.home, onTurn: (a, t, open) => late.codexAppServer?.setTurnOpen(a, t, open) })
   : undefined;
 if (codex) agents.add(codex);
+if (config.cursor) {
+  agents.add(new CursorSource({
+    accounts, office, base: config.inDocker ? '/cursor' : join(config.home, '.cursor'),
+    roots: config.inDocker ? mountedRoots(process.env.HABBLAUD_CURSOR_ROOTS) : undefined,
+  }));
+}
 // Fonte do Grok Build (CLI `grok`, sources/grok/): pastas ~/.grok* / GROK_HOME; HABBLAUD_GROK=0 desliga. Sem pasta, não entra.
 const grokDirs = config.grok ? discoverGrokDirs(process.env, config.home) : [];
 const grok = grokDirs.length ? new GrokSource({ accounts, office, dirs: grokDirs, env: process.env, home: config.home }) : undefined;
@@ -493,13 +502,13 @@ const api = createApiHandler({
     const snap = hub.current();
     const last = new Map<string, number>();
     for (const a of snap.agents) last.set(a.roomId, Math.max(last.get(a.roomId) ?? 0, a.lastEventAt ?? 0));
-    const rooms = snap.rooms.filter((r) => !isDemoId(r.id)).map((r) => ({ path: r.path, lastAt: last.get(r.id) ?? 0 }));
+    const rooms = snap.rooms.filter((r) => r.path && !isDemoId(r.id)).map((r) => ({ path: r.path, lastAt: last.get(r.id) ?? 0 }));
     return recentFolders(history ? await history.list().catch(() => []) : [], rooms);
   },
   codexLive,
   projects: () => {
     const snap = hub.current();
-    return projectSizes(groupProjects({ rooms: snap.rooms.filter((r) => !isDemoId(r.id)), agents: [] }).map((g) => g.root));
+    return projectSizes(groupProjects({ rooms: snap.rooms.filter((r) => r.path && !isDemoId(r.id)), agents: [] }).map((g) => g.root));
   },
   externalLive: external,
   codexHookKey,
@@ -508,7 +517,12 @@ const api = createApiHandler({
   remote: config.remote ? { is: isRemoteRequest, allows: (f) => config.remote!.allow.has(f) } : undefined,
   push: push ? createPushRoutes(push) : undefined,
   world: world ? createWorldRoutes(world, worldViewer, worldSocial) : undefined,
+  maestro: config.maestro ? createMaestroProxy({ hubUrl: config.maestro.hubUrl }) : undefined,
 });
+
+if (config.maestroWarning) log.warn(`   ${config.maestroWarning}.`);
+else if (!config.maestro) log.info(`   ${maestroOffReason()}.`);
+else log.info(tr('   Chat do dev-maestro: /api/maestro/* -> {0}.', [config.maestro.hubUrl]));
 
 const server = http.createServer();
 let closeVite: (() => Promise<void>) | undefined;

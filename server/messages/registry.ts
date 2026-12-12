@@ -170,6 +170,7 @@ const isFinal = (e: Entry) => e.msg.status === 'delivered' || e.msg.status === '
  */
 function unavailableReason(a: AgentInfo, reachable: boolean): string | undefined {
   if (a.provider === 'external') return tr('agentes externos não recebem mensagens pelo escritório');
+  if (a.provider === 'cursor') return tr('O Cursor não recebe mensagens pelo escritório');
   if (a.provider === 'grok') return tr('o Grok Build não recebe mensagens pelo escritório');
   if (a.kind !== 'main') return tr('subagentes não recebem mensagens: mande para o agente principal');
   if (!present(a)) return tr('o agente já saiu do escritório');
@@ -292,7 +293,7 @@ export class MessageRegistry {
 
   canMessage(agentId: string): boolean {
     const a = this.opts.office.get(agentId);
-    if (a?.provider === 'grok') return false;
+    if (a?.provider === 'grok' || a?.provider === 'cursor') return false;
     if (a?.provider === 'codex') return this.codexAvailable() && present(a) && a.kind === 'main';
     const at = this.seen.get(agentId);
     if (at === undefined || this.now() - at >= this.presenceMs) return false;

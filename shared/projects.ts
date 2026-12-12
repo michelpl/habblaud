@@ -30,6 +30,10 @@ export function districtOf(path: string): string {
   return drive ? `${drive[1].toUpperCase()}:` : '/';
 }
 
+function roomRoot(room: OfficeSnapshot['rooms'][number]): string {
+  return room.path ? projectRoot(room.path) : room.id;
+}
+
 function basename(path: string): string {
   return path.split(/[\\/]+/).filter(Boolean).pop() ?? path;
 }
@@ -39,11 +43,12 @@ export function groupProjects(snap: Pick<OfficeSnapshot, 'rooms' | 'agents'>): P
   const byRoot = new Map<string, ProjectGroup>();
   const byRoom = new Map<string, ProjectGroup>();
   for (const room of [...snap.rooms].sort((a, b) => a.slot - b.slot)) {
-    const root = projectRoot(room.path);
-    let g = byRoot.get(root.toLowerCase());
+    const root = roomRoot(room);
+    const key = room.path ? root.toLowerCase() : root;
+    let g = byRoot.get(key);
     if (!g) {
-      g = { root, name: basename(root), district: districtOf(root), roomIds: [], sessions: [] };
-      byRoot.set(root.toLowerCase(), g);
+      g = { root, name: room.path ? basename(root) : room.name, district: districtOf(root), roomIds: [], sessions: [] };
+      byRoot.set(key, g);
     }
     g.roomIds.push(room.id);
     byRoom.set(room.id, g);
@@ -54,12 +59,12 @@ export function groupProjects(snap: Pick<OfficeSnapshot, 'rooms' | 'agents'>): P
 
 /** Mesmo projeto? Caminhos do Windows não diferenciam maiúsculas. */
 export function sameRoot(a: string, b: string): boolean {
-  return a.toLowerCase() === b.toLowerCase();
+  return a.startsWith('cursor-project:') || b.startsWith('cursor-project:') ? a === b : a.toLowerCase() === b.toLowerCase();
 }
 
 /** O escritório só com as salas (e os agentes) de um projeto: o "dentro do prédio". */
 export function onlyProject(snap: OfficeSnapshot, root: string): OfficeSnapshot {
-  const rooms = snap.rooms.filter((r) => sameRoot(projectRoot(r.path), root));
+  const rooms = snap.rooms.filter((r) => sameRoot(roomRoot(r), root));
   const ids = new Set(rooms.map((r) => r.id));
   return { ...snap, rooms, agents: snap.agents.filter((a) => ids.has(a.roomId)) };
 }
