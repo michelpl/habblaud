@@ -96,6 +96,7 @@ describe('MaestroClient', () => {
     const handlers = new Map<string, (ev: Event) => void>();
     let closed = false;
     const source: EventSourceLike = {
+      readyState: 1,
       addEventListener: (type, listener) => void handlers.set(type, listener as (ev: Event) => void),
       close: () => void (closed = true),
     };
