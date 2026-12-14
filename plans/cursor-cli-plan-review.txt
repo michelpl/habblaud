@@ -1,0 +1,23 @@
+Revise only the plan file plans/cursor-cli-status.md. Do not implement, do not edit source code, do not commit, do not push.
+
+The plan is not acceptable yet.
+
+1. The installed Cursor CLI is now 2026.12.04-3564be9, not 2026.12.01. Update the plan to probe this installed version.
+
+2. Do not require explicit per-session enrollment as the shipped behavior. Michel wants Cursor CLI sessions to appear automatically, the same way Codex and Claude Code sessions appear. Manual enrollment of each session path is not acceptable for this phase.
+
+Observed now:
+- Transcript records under ~/.cursor/projects/<project>/agent-transcripts/ have only keys error, message, role, status, type.
+- meta.json under ~/.cursor/chats/<workspace>/<session>/ has only createdAtMs, cwd, hasConversation, schemaVersion, updatedAtMs.
+- There is no origin field that marks CLI versus editor.
+
+Required behavior:
+- Automatically discover recent local JSONL transcripts in those transcript folders.
+- If the probe finds a reliable CLI-only signal, use it and leave editor-only sessions out.
+- If CLI and editor transcripts cannot be distinguished, still show those local transcript sessions automatically in this phase. Do not hide them behind enrollment. Record that editor chat sessions may appear until phase 2, and that phase 2 is the editor chat integration, not a manual allowlist.
+- Keep cloud agents out.
+- Keep credentials, auth, cli-config secrets, and store.db unread.
+- Docker mounts must stay read-only and must not mount the whole ~/.cursor. Mounting the agent-transcripts directories, and the matching meta.json files if cwd is needed, is acceptable if those directories contain only transcript or metadata files.
+- Keep the empty-office modal hidden and keep port 4747 on localhost and 100.123.247.85.
+
+Rewrite the plan accordingly, then stop.

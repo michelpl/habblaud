@@ -1,0 +1,29 @@
+You are planning only. Do not implement, do not edit source code, do not commit, do not push.
+
+Write an implementation plan to plans/cursor-cli-status.md in this repository, in English.
+
+Goal: change Habblaud so Cursor CLI (cursor-agent / agent) appears in the office with the same kind of per-agent realtime status that Habblaud already provides for Codex and Claude Code.
+
+Scope for this phase:
+- Cursor CLI only.
+- The Cursor editor chat / Agents Window is out of scope and belongs to a later phase.
+- Cloud agents are out of scope.
+
+Facts already observed on this machine:
+- cursor-agent 2026.12.01 writes JSONL transcripts under ~/.cursor/projects/<project>/agent-transcripts/<session>/<session>.jsonl.
+- Those transcripts contain user and assistant messages, tool_use entries, and turn_ended with status success or error.
+- Subagent transcripts can appear under .../agent-transcripts/<session>/subagents/.
+- ~/.cursor/chats/<workspace>/<session>/meta.json stores cwd and timestamps.
+- Older conversations may also have store.db. Prefer the JSONL transcripts. Do not read credentials, auth files, cli-config secrets, or databases that mix chats with credentials.
+- The Cursor CLI also supports hooks (hooks.json, including preToolUse), but no Cursor hooks are configured now. Prefer reading the files the CLI already writes, and only propose hooks if file reading cannot give live status.
+- This Habblaud runs in Docker. ~/.cursor is not mounted today. The plan must say which paths to mount read-only, without mounting credentials.
+- Keep the existing local changes: empty-office modal stays hidden, and port 4747 stays published on the Tailscale IP 100.123.247.85 as well as localhost.
+
+The plan must:
+- Point to the existing Claude and Codex source files that the Cursor source should follow.
+- Describe how presence, working, idle, activity text, project room, and leaving the office are decided.
+- Say what is intentionally not included (editor chat, sending messages, approvals) unless the CLI files already support it safely.
+- Include focused verification, not a full unrelated test suite.
+- List the files to change.
+
+When the plan file is written, stop.

@@ -187,31 +187,7 @@
   border-radius: var(--radius-sm);
   background: rgba(0, 0, 0, 0.25);
   font-size: 11.5px;
-  white-space: pre-wrap;
   overflow: auto;
-}
-
-.maestro-executions {
-  flex: none;
-  border-top: 1px solid var(--ui-line);
-  padding-top: 6px;
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-}
-
-.maestro-execution {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-  font-size: 11.5px;
-  color: var(--ui-muted);
-}
-
-.maestro-no-link {
-  opacity: 0.7;
-  font-size: 11px;
 }
 
 .maestro-link {
@@ -281,6 +257,207 @@
   display: none;
 }
 
+/* Conversation tabs (agent select stays above) */
+/* Tab strip scrolls on its own; the "+" button lives outside it and never shrinks, so tabs can't slide under it. */
+.maestro-sessions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex: none;
+  width: 100%;
+  min-width: 0;
+}
+
+.maestro-tabs {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow-x: auto;
+  overflow-y: hidden;
+  overscroll-behavior-x: contain;
+  scrollbar-width: none;
+  /* Fade the clipped edge so a partially visible tab reads as "more tabs", not as overlap. */
+  -webkit-mask-image: linear-gradient(to right, #000 calc(100% - 18px), transparent);
+  mask-image: linear-gradient(to right, #000 calc(100% - 18px), transparent);
+  padding-right: 18px;
+}
+
+.maestro-tabs::-webkit-scrollbar {
+  display: none;
+}
+
+.maestro-tab {
+  flex: 0 0 auto;
+  max-width: 160px;
+  height: 28px;
+  padding: 0 10px;
+  border: 1px solid var(--ui-line);
+  border-radius: 999px;
+  background: transparent;
+  color: var(--ui-muted);
+  cursor: pointer;
+  font: 500 12px/1 inherit;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.maestro-tab:hover {
+  border-color: var(--ui-accent);
+  color: inherit;
+}
+
+.maestro-tab.is-active {
+  color: inherit;
+  border-color: var(--ui-accent);
+  background: rgba(124, 200, 255, 0.14);
+}
+
+.maestro-tab-add {
+  flex: 0 0 28px;
+  position: relative;
+  z-index: 1;
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  border: 1px solid var(--ui-line);
+  border-radius: 999px;
+  background: var(--ui-bg-hover);
+  color: inherit;
+  cursor: pointer;
+  font: 600 15px/1 inherit;
+}
+
+.maestro-tab-add:hover {
+  border-color: var(--ui-accent);
+}
+
+/* Message hierarchy: sender/time outside the bubble, user and agent visually distinct. */
+.maestro-turn {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  max-width: 100%;
+}
+
+.maestro-turn--user {
+  align-self: flex-end;
+  align-items: flex-end;
+}
+
+.maestro-meta {
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+  padding: 0 2px;
+  color: var(--ui-muted);
+  font-size: 10.5px;
+}
+
+.maestro-sender {
+  font-weight: 600;
+}
+
+.maestro-time {
+  opacity: 0.8;
+}
+
+.maestro-msg.is-pending {
+  opacity: 0.65;
+}
+
+.maestro-msg.is-failed {
+  border: 1px solid rgba(255, 120, 120, 0.55);
+}
+
+/* Markdown inside agent replies (all nodes built safely in markdown.ts). */
+.maestro-md > *:first-child {
+  margin-top: 0;
+}
+
+.maestro-md > *:last-child {
+  margin-bottom: 0;
+}
+
+.maestro-md-p {
+  margin: 0 0 6px;
+}
+
+.maestro-md-heading {
+  margin: 8px 0 4px;
+  font-size: 13px;
+  line-height: 1.3;
+}
+
+.maestro-md-list {
+  margin: 0 0 6px;
+  padding-left: 18px;
+}
+
+.maestro-md-quote {
+  margin: 0 0 6px;
+  padding-left: 8px;
+  border-left: 2px solid var(--ui-line);
+  color: var(--ui-muted);
+}
+
+.maestro-md-pre {
+  margin: 0 0 6px;
+  padding: 6px;
+  border: 1px solid var(--ui-line);
+  border-radius: var(--radius-sm);
+  background: rgba(0, 0, 0, 0.28);
+  overflow: auto;
+  white-space: pre;
+  font-size: 11.5px;
+}
+
+.maestro-md-code,
+.maestro-md-block {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 11.5px;
+}
+
+.maestro-md-code {
+  padding: 1px 4px;
+  border-radius: 4px;
+  background: rgba(0, 0, 0, 0.28);
+}
+
+.maestro-md-link {
+  color: var(--ui-accent);
+}
+
+/* Collapsed technical details: full text/payload stays available on demand. */
+.maestro-tech {
+  align-self: stretch;
+  border-left: 2px solid var(--ui-line);
+  padding: 0 0 0 8px;
+  color: var(--ui-muted);
+  font-size: 11.5px;
+}
+
+.maestro-tech-summary {
+  cursor: pointer;
+  overflow-wrap: anywhere;
+}
+
+.maestro-tech-text {
+  margin: 6px 0 0;
+  padding: 6px;
+  border: 1px solid var(--ui-line);
+  border-radius: var(--radius-sm);
+  background: rgba(0, 0, 0, 0.25);
+  color: var(--ui-text);
+  font-size: 11.5px;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  max-height: 220px;
+  overflow: auto;
+}
+
 @media (max-width: 720px) {
   .maestro-drawer {
     top: var(--top-h);
@@ -293,4 +470,196 @@
   .maestro-resize {
     display: none;
   }
+}
+
+.maestro-plan-title {
+  font-weight: 600;
+}
+
+.maestro-plan-title > :first-child {
+  margin-top: 0;
+}
+
+/* Cursor-style inline feed of a task turn: quiet step lines, shimmer while running, expandable details. */
+.maestro-feed {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  align-self: stretch;
+  padding: 2px 0 2px 2px;
+  color: var(--ui-muted);
+  font-size: 12px;
+}
+
+.maestro-step,
+.maestro-thought,
+.maestro-outcome {
+  min-width: 0;
+}
+
+.maestro-step-line {
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+  min-width: 0;
+  cursor: pointer;
+  list-style: none;
+  padding: 1px 0;
+  color: var(--ui-muted);
+}
+
+.maestro-step-line::-webkit-details-marker {
+  display: none;
+}
+
+.maestro-step-line:hover .maestro-step-text {
+  color: var(--ui-text);
+}
+
+.maestro-step-text {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.maestro-step.is-failed .maestro-step-line,
+.maestro-outcome.is-failed {
+  color: #ff8a80;
+}
+
+.maestro-step-mark {
+  flex: none;
+  font-size: 10px;
+}
+
+.maestro-step-elapsed {
+  flex: none;
+  font-size: 11px;
+  opacity: 0.8;
+}
+
+.maestro-step-body {
+  margin: 4px 0 6px 10px;
+  padding: 6px 8px;
+  border: 1px solid var(--ui-line);
+  border-radius: var(--radius-sm);
+  background: rgba(0, 0, 0, 0.25);
+  color: var(--ui-text);
+  font: 11.5px/1.4 ui-monospace, SFMono-Regular, Menlo, monospace;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  max-height: 220px;
+  overflow: auto;
+}
+
+.maestro-thought-text {
+  margin: 2px 0 6px 10px;
+  font-style: italic;
+  white-space: pre-wrap;
+}
+
+.maestro-narration {
+  color: var(--ui-text);
+  font-size: 12.5px;
+  padding: 2px 0;
+}
+
+.maestro-notice {
+  font-size: 11.5px;
+  opacity: 0.85;
+  overflow-wrap: anywhere;
+}
+
+.maestro-outcome {
+  font-size: 12px;
+  padding: 2px 0;
+}
+
+.maestro-outcome.is-cancelled {
+  color: var(--ui-muted);
+}
+
+.maestro-activity {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  align-self: stretch;
+  padding: 2px 0 2px 2px;
+  font-size: 12px;
+  color: var(--ui-muted);
+}
+
+.maestro-shimmer {
+  background: linear-gradient(90deg, var(--ui-muted) 0%, var(--ui-text) 50%, var(--ui-muted) 100%);
+  background-size: 200% 100%;
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  animation: maestro-shimmer 1.6s linear infinite;
+}
+
+@keyframes maestro-shimmer {
+  from {
+    background-position: 200% 0;
+  }
+  to {
+    background-position: -200% 0;
+  }
+}
+
+.maestro-plan-status {
+  display: inline-block;
+  padding: 1px 8px;
+  border: 1px solid var(--ui-line);
+  border-radius: 999px;
+}
+
+.maestro-plan-status.is-cancelled,
+.maestro-plan-status.is-dismissed {
+  opacity: 0.8;
+}
+
+.maestro-plan-status.is-failed {
+  color: #ff8a80;
+}
+
+.maestro-plan-status.is-done,
+.maestro-plan-status.is-approved {
+  color: #8bd49a;
+}
+
+/* Download chip for files the agent produced in its project folder. */
+.maestro-file {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  max-width: 100%;
+  padding: 1px 8px 1px 6px;
+  border: 1px solid var(--ui-line);
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.05);
+  color: var(--ui-accent);
+  text-decoration: none;
+  vertical-align: baseline;
+}
+
+.maestro-file:hover,
+.maestro-file:focus-visible {
+  background: rgba(255, 255, 255, 0.12);
+}
+
+.maestro-file-code .maestro-file-name {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 11.5px;
+}
+
+.maestro-file-icon {
+  font-weight: 700;
+}
+
+.maestro-file-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }

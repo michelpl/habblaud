@@ -63,6 +63,12 @@ describe('maestro proxy', () => {
     expect(isAllowedRoute('/api/v1/agents/x/panel-chat/messages', 'POST')).toBe(true);
     expect(isAllowedRoute('/api/v1/agents', 'POST')).toBe(false);
     expect(isAllowedRoute('/api/v1/agents/x/panel-chat/history', 'DELETE')).toBe(false);
+    expect(isAllowedRoute('/api/v1/agents/dev-maestro/project-files/content')).toBe(true);
+    expect(isAllowedRoute('/api/v1/agents/dev-maestro/project-files/content', 'POST')).toBe(false);
+    expect(isAllowedRoute('/api/v1/agents/dev-maestro/project-files')).toBe(false);
+    expect(isAllowedRoute('/api/v1/work/library/files/content')).toBe(true);
+    expect(isAllowedRoute('/api/v1/work/library/files/content', 'DELETE')).toBe(false);
+    expect(isAllowedRoute('/api/v1/work/library/files')).toBe(false);
     expect(isAllowedRoute('/api/v1/vault/secrets')).toBe(false);
     expect(isAllowedRoute('/api/v1/agents/x/../y')).toBe(false);
   });
@@ -106,6 +112,24 @@ describe('maestro proxy', () => {
       rest += new TextDecoder().decode(value);
     }
     expect(rest).toContain('"n":2');
+  });
+
+  it('forwards a panel-chat send as JSON and streams its SSE reply', async () => {
+    const { appPort, received } = await startPair((_req, res) => {
+      res.writeHead(200, { 'content-type': 'text/event-stream' });
+      res.end('event: routing\ndata: {"label":"Respondendo"}\n\nevent: done\ndata: {"ok":true}\n\n');
+    });
+    const body = { message: 'oi', sessionId: 'sess_1', mode: 'agent' as const };
+    const res = await request(appPort, '/api/maestro/v1/agents/agent-1/panel-chat/messages', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json', accept: 'text/event-stream' },
+      body: JSON.stringify(body),
+    });
+    expect(res.status).toBe(200);
+    expect(res.headers.get('content-type')).toContain('text/event-stream');
+    expect(await res.text()).toContain('"label":"Respondendo"');
+    expect(received[0]).toMatchObject({ method: 'POST', path: '/api/v1/agents/agent-1/panel-chat/messages' });
+    expect(JSON.parse(received[0]!.body.toString())).toEqual(body);
   });
 
   it('forwards multipart bodies untouched', async () => {
@@ -171,5 +195,38 @@ describe('maestro proxy', () => {
     });
     const res = await request(appPort, '/api/maestro/v1/health', { headers: { host: 'homeserver.tailc55275.ts.net:4747' } });
     expect(res.status).toBe(200);
+  });
+
+  it('serves project files as attachments even if the Hub forgot the disposition', async () => {
+    const { appPort, received } = await startPair((_req, res) => {
+      res.writeHead(200, { 'Content-Type': 'text/html' });
+      res.end('<script>1<\/script>');
+    });
+    const res = await request(appPort, '/api/maestro/v1/agents/dev-maestro/project-files/content?path=tmp%2Fa.html');
+    expect(res.status).toBe(200);
+    expect(res.headers.get('content-disposition')).toBe('attachment');
+    expect(res.headers.get('x-content-type-options')).toBe('nosniff');
+    expect(received[0]!.path).toBe('/api/v1/agents/dev-maestro/project-files/content?path=tmp%2Fa.html');
+  });
+
+  it('keeps the Hub attachment filename for project files', async () => {
+    const { appPort } = await startPair((_req, res) => {
+      res.writeHead(200, { 'Content-Type': 'text/plain', 'Content-Disposition': "attachment; filename*=UTF-8''hello-world.txt" });
+      res.end('hello world');
+    });
+    const res = await request(appPort, '/api/maestro/v1/agents/dev-maestro/project-files/content?path=a');
+    expect(res.headers.get('content-disposition')).toContain('hello-world.txt');
+    expect(await res.text()).toBe('hello world');
+  });
+
+  it('passes the project-file redirect to the Library item through untouched', async () => {
+    const { appPort } = await startPair((_req, res) => {
+      res.writeHead(302, { Location: '../../../work/library/files/content?path=blf_1&download=1' });
+      res.end();
+    });
+    const res = await request(appPort, '/api/maestro/v1/agents/dev-maestro/project-files/content?path=a.txt', { redirect: 'manual' });
+    expect(res.status).toBe(302);
+    expect(res.headers.get('location')).toBe('../../../work/library/files/content?path=blf_1&download=1');
+    expect(new URL(res.headers.get('location')!, 'http://h/api/maestro/v1/agents/dev-maestro/project-files/content').pathname).toBe('/api/maestro/v1/work/library/files/content');
   });
 });

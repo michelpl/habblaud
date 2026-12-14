@@ -57,7 +57,10 @@ describe('MaestroClient', () => {
     const client = new MaestroClient({
       fetch: async (input, init) => {
         sent = { url: String(input), body: JSON.parse(String(init?.body)) };
-        return new Response(sseBody('event: routing\ndata: {"label":"pensando"}\n\nevent: delta\ndata: {"text":"oi"}\n\n'), { status: 200 });
+        return new Response(sseBody('event: routing\ndata: {"label":"pensando"}\n\nevent: delta\ndata: {"text":"oi"}\n\n'), {
+          status: 200,
+          headers: { 'content-type': 'text/event-stream; charset=utf-8' },
+        });
       },
     });
     const events: string[] = [];
@@ -73,6 +76,34 @@ describe('MaestroClient', () => {
       name: 'Error',
       message: 'hub_busy',
       status: 409,
+    });
+    await expect(client.send('a', { message: 'x' }, () => {})).rejects.toBeInstanceOf(MaestroError);
+  });
+
+  it('treats a non-SSE 200 as a failed send instead of a silent success', async () => {
+    const empty = new MaestroClient({
+      fetch: async () => new Response('', { status: 200, headers: { 'content-type': 'application/problem+json' } }),
+    });
+    await expect(empty.send('a', { message: 'x' }, () => {})).rejects.toMatchObject({
+      message: 'maestro_no_response',
+      status: 200,
+    });
+
+    const explained = new MaestroClient({
+      fetch: async () => jsonResponse({ detail: 'Agent was not found.' }),
+    });
+    await expect(explained.send('a', { message: 'x' }, () => {})).rejects.toMatchObject({
+      message: 'Agent was not found.',
+      status: 200,
+    });
+  });
+
+  it('rejects an SSE stream that ends without any event', async () => {
+    const client = new MaestroClient({
+      fetch: async () => new Response(sseBody(': keep-alive\n\n'), {
+        status: 200,
+        headers: { 'content-type': 'text/event-stream' },
+      }),
     });
     await expect(client.send('a', { message: 'x' }, () => {})).rejects.toBeInstanceOf(MaestroError);
   });

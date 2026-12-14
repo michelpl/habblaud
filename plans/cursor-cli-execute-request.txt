@@ -1,0 +1,17 @@
+Implement the approved plan in plans/cursor-cli-status.md on the current branch cursor-cli-status.
+
+Rules:
+- Stay on branch cursor-cli-status.
+- Do not commit and do not push.
+- Do not change unrelated behavior.
+- Keep the empty-office modal hidden.
+- Keep port 4747 published on 127.0.0.1 and 100.123.247.85.
+- The installed Cursor CLI is 2026.12.04-3564be9. Probe that version.
+- Discover recent local Cursor JSONL transcripts automatically. Do not require per-session enrollment.
+- If CLI and editor transcripts cannot be distinguished reliably, show the mixed local transcript sessions automatically and document that editor chats may appear until phase 2.
+- Keep cloud agents out.
+- Do not read or mount credentials, auth, CLI config secrets, hooks, or store.db.
+- Docker Cursor mounts must be read-only and must not mount all of ~/.cursor.
+- Do not put prompt text, responses, raw arguments, commands, outputs, or errors into activity labels or logs.
+- Run the focused verification in the plan, including the live Docker CLI check if Docker is available.
+- At the end, report what changed, the probe result about CLI versus editor origin, test results, and anything left unverified.

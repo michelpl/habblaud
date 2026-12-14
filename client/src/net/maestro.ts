@@ -92,6 +92,25 @@ export class MaestroError extends Error {
   }
 }
 
+/** Hub error text (JSON `error`/`detail`/`title`, or the raw body) without leaking a whole HTML page. */
+async function errorDetail(res: Response): Promise<string> {
+  try {
+    const body = await res.text();
+    if (!body) return '';
+    try {
+      const parsed = JSON.parse(body) as { error?: unknown; detail?: unknown; title?: unknown };
+      for (const value of [parsed.error, parsed.detail, parsed.title]) {
+        if (typeof value === 'string' && value) return value;
+      }
+    } catch {
+      return body.slice(0, 300);
+    }
+  } catch {
+    // Body already consumed or interrupted: fall back to the status code.
+  }
+  return '';
+}
+
 export class MaestroClient {
   readonly base: string;
   private readonly fetchFn: typeof fetch;
@@ -183,11 +202,21 @@ export class MaestroClient {
       signal,
     });
     if (!res.ok) {
-      const detail: unknown = await res.json().catch(() => undefined);
-      const message = (detail as { error?: unknown } | undefined)?.error;
-      throw new MaestroError(typeof message === 'string' ? message : `maestro_${res.status}`, res.status);
+      const message = await errorDetail(res);
+      throw new MaestroError(message || `maestro_${res.status}`, res.status);
     }
-    await readSse(res.body, onEvent);
+    // The Hub streams its answer as SSE. A plain JSON/empty 200 (for example, the agent check writing a problem and
+    // the endpoint returning empty) must not look like a successful send.
+    if (!/text\/event-stream/i.test(res.headers.get('content-type') ?? '')) {
+      const message = await errorDetail(res);
+      throw new MaestroError(message || 'maestro_no_response', res.status);
+    }
+    let received = 0;
+    await readSse(res.body, (evt) => {
+      received += 1;
+      onEvent(evt);
+    });
+    if (received === 0) throw new MaestroError('maestro_no_response', res.status);
   }
 
   /** SSE do painel: chat.delta/chat.busy de todos os agentes. Devolve a função que fecha. */

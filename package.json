@@ -19,6 +19,7 @@
     "demo": "npm run dev -- --demo",
     "demo:timeline": "tsx scripts/demo-timeline.ts",
     "shots:world": "node scripts/world-shots.mjs",
+    "test:e2e:maestro": "node scripts/e2e-maestro-chat.mjs",
     "build": "npm run build:client && npm run build:server",
     "build:client": "vite build --config vite.config.ts",
     "build:server": "node scripts/build-server.mjs",

@@ -22,6 +22,20 @@ do meio (0.**3**.0).
   pelo Tailscale, sem liberar o terminal ou outras ações remotas. No Docker, o Habblaud entra na rede compartilhada
   `maestro-shared` e fala com o Hub pelo nome do serviço; fora do Docker, defina `MAESTRO_HUB_URL`.
 
+### Alterado
+
+- **Arquivos do agente baixam pelo chat.** Caminhos de arquivos que o agente gerou na pasta do projeto (links Markdown, a
+  forma quebrada `http://host:4747/mnt/storage/...` ou caminhos entre crases) viram um botão de download. O Hub valida o
+  caminho (só dentro do projeto do agente, sem segredos, sem `..` nem links simbólicos que escapam), publica o arquivo na
+  **Biblioteca** do dev-maestro e redireciona para o item dela; o proxy do Habblaud só libera essas duas rotas somente
+  leitura e sempre como anexo.
+
+- **Chat do dev-maestro mais claro.** As conversas agora ficam em abas (o seletor de agente continua acima), cada
+  mensagem mostra remetente e horário, as respostas aparecem em Markdown, os detalhes técnicos ficam recolhidos em
+  "Passos técnicos"/"Evento técnico" e as execuções terminadas vão para um bloco recolhido. A mensagem enviada aparece
+  na hora; se o Hub não confirmar o envio, ela fica marcada como "Não enviada" com **Tentar de novo**, em vez de o
+  clique parecer não fazer nada.
+
 ## [1.0.8] - 2026-12-11
 
 ### Adicionado
